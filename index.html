@@ -1,0 +1,2247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>АвтоСервис Империя</title>
+  <!-- Официальный VK Bridge для Игр ВКонтакте -->
+  <!-- Мгновенный сигнал готовности для ВКонтакте (убирает вечную загрузку) -->
+  <script>
+    (function () {
+      function sendVkInit() {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ handler: 'VKWebAppInit', params: {}, type: 'vk-connect' }, '*');
+          }
+          if (window.vkBridge && typeof window.vkBridge.send === 'function') {
+            window.vkBridge.send('VKWebAppInit').catch(function () {});
+          }
+        } catch (e) {}
+      }
+      sendVkInit();
+      window.addEventListener('DOMContentLoaded', sendVkInit);
+      window.addEventListener('load', sendVkInit);
+    })();
+  </script>
+  <script async src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+  <style>
+    :root {
+      --glass: rgba(12, 18, 32, 0.78);
+      --glass-strong: rgba(10, 15, 28, 0.92);
+      --border: rgba(255, 255, 255, 0.14);
+      --accent: #38bdf8;
+      --gold: #facc15;
+      --green: #4ade80;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1e293b;
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overscroll-behavior: none;
+      touch-action: none;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #3b6637;
+      cursor: grab;
+    }
+    #gameCanvas:active { cursor: grabbing; }
+
+    /* ================= TOP HUD ================= */
+    #top-hud {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .hud-left, .hud-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      pointer-events: auto;
+    }
+
+    .money-pill {
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      border-radius: 999px;
+      padding: 4px 12px 4px 6px;
+      min-width: 122px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+      transition: transform 0.14s ease;
+    }
+    .money-pill.pop { transform: scale(1.07); }
+    .coin-ico { width: 26px; height: 26px; flex-shrink: 0; }
+    .money-stack {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.12;
+      white-space: nowrap;
+    }
+    .money-val {
+      font-size: 14.5px;
+      font-weight: 900;
+      color: #fff;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .money-inc {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--green);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-pill {
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    .fran-bar-wrap {
+      width: 44px;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .fran-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #facc15, #f97316);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .c-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .c-btn:active { transform: scale(0.92); }
+
+    /* ================= LEFT BOOSTER RAIL ================= */
+    #boost-rail {
+      position: fixed;
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 18;
+    }
+
+    .rail-btn {
+      width: 48px;
+      min-height: 46px;
+      padding: 4px 2px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.95));
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 8.5px;
+      font-weight: 800;
+      line-height: 1.05;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: 0 3px 0 rgba(2, 6, 23, 0.9), 0 6px 14px rgba(0, 0, 0, 0.4);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+    .rail-btn:active { transform: translateY(2px); }
+    .rail-btn.active-boost {
+      background: linear-gradient(180deg, #0284c7, #0369a1);
+      border-color: #7dd3fc;
+      box-shadow: 0 3px 0 #0c4a6e, 0 0 14px rgba(56, 189, 248, 0.65);
+    }
+    .rail-btn.vip-btn {
+      background: linear-gradient(180deg, #7e22ce, #581c87);
+      border-color: #d8b4fe;
+    }
+    .rail-btn.ready {
+      background: linear-gradient(180deg, #f97316, #dc2626);
+      border-color: #fde047;
+      box-shadow: 0 3px 0 #991b1b, 0 0 16px rgba(249, 115, 22, 0.8);
+      animation: pulseGlow 1.3s infinite;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.22); }
+    }
+    .rail-ico { font-size: 15px; line-height: 1; }
+    .t-track {
+      width: 34px;
+      height: 3.5px;
+      background: rgba(0, 0, 0, 0.45);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 1px;
+    }
+    .t-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #facc15, #f97316);
+      transition: width 0.2s ease;
+    }
+
+    /* ================= RIGHT CAMERA CONTROLS ================= */
+    #cam-rail {
+      position: fixed;
+      right: 8px;
+      bottom: 82px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      z-index: 18;
+    }
+    #cam-rail .c-btn {
+      width: 30px;
+      height: 30px;
+      font-size: 13px;
+    }
+
+    /* ================= BOTTOM DOCK BAR ================= */
+    #dock-wrap {
+      position: fixed;
+      left: 50%;
+      bottom: 10px;
+      transform: translateX(-50%);
+      z-index: 25;
+      max-width: calc(100vw - 16px);
+    }
+
+    #dock {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px;
+      border-radius: 18px;
+      background: var(--glass-strong);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    }
+
+    .dock-btn {
+      position: relative;
+      min-width: 58px;
+      padding: 6px 8px;
+      border-radius: 13px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+    }
+    .dock-btn:active { transform: scale(0.94); }
+    .dock-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #fff;
+    }
+    .dock-ico { font-size: 17px; line-height: 1; }
+    .badge {
+      position: absolute;
+      top: 2px;
+      right: 4px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 900;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .badge.show { display: flex; }
+
+    /* ================= SLIDE-UP DRAWER ================= */
+    #drawer {
+      position: fixed;
+      left: 50%;
+      bottom: 76px;
+      transform: translateX(-50%) translateY(120%);
+      width: min(460px, calc(100vw - 16px));
+      max-height: 54vh;
+      background: var(--glass-strong);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 24;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    #drawer.open {
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      gap: 8px;
+    }
+    .drawer-title { font-size: 14px; font-weight: 900; }
+
+    .mult-group {
+      display: flex;
+      background: rgba(0, 0, 0, 0.4);
+      border-radius: 999px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .mult-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 4px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .mult-btn.active {
+      background: var(--accent);
+      color: #0f172a;
+    }
+
+    .close-x {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .drawer-body {
+      padding: 10px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card {
+      background: rgba(30, 41, 59, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .card-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .card-ico {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      flex-shrink: 0;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .card-text { min-width: 0; }
+    .card-name {
+      font-size: 13px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .buy-btn {
+      border: none;
+      border-radius: 11px;
+      padding: 8px 12px;
+      min-width: 86px;
+      font-size: 11.5px;
+      font-weight: 900;
+      color: #052e16;
+      background: linear-gradient(180deg, #4ade80, #16a34a);
+      box-shadow: 0 3px 0 #14532d;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .buy-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #14532d; }
+    .buy-btn:disabled {
+      background: #334155;
+      color: #94a3b8;
+      box-shadow: 0 3px 0 #1e293b;
+      cursor: not-allowed;
+    }
+    .buy-btn.gold {
+      background: linear-gradient(180deg, #fde047, #eab308);
+      color: #422006;
+      box-shadow: 0 3px 0 #854d0e;
+    }
+
+    /* Toast notification */
+    #toast {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #fff;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 40;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 480px) {
+      .dock-btn { min-width: 52px; padding: 5px 5px; font-size: 9.5px; }
+      .stat-pill { padding: 5px 8px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- TOP HUD -->
+  <div id="top-hud">
+    <div class="hud-left">
+      <div class="money-pill" id="moneyPill">
+        <svg class="coin-ico" viewBox="0 0 36 36" aria-hidden="true">
+          <defs>
+            <linearGradient id="cg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#fef08a"/>
+              <stop offset="50%" stop-color="#facc15"/>
+              <stop offset="100%" stop-color="#ca8a04"/>
+            </linearGradient>
+          </defs>
+          <circle cx="18" cy="18" r="16" fill="url(#cg)" stroke="#a16207" stroke-width="2"/>
+          <circle cx="18" cy="18" r="12" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.5"/>
+          <text x="18" y="23.5" text-anchor="middle" font-size="16" font-weight="900" fill="#713f12">$</text>
+        </svg>
+        <div class="money-stack">
+          <span class="money-val" id="moneyVal">$0</span>
+          <span class="money-inc" id="moneyInc">+$0/с</span>
+        </div>
+      </div>
+
+      <div class="stat-pill" title="Рейтинг">
+        <span>★</span>
+        <span id="ratingVal">4.6</span>
+      </div>
+
+      <div class="stat-pill" id="franPill" title="Прогресс до Франшизы">
+        <span>👑</span>
+        <div class="fran-bar-wrap"><div class="fran-bar-fill" id="franBar"></div></div>
+        <span id="franPct">0%</span>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <button class="c-btn" id="btnMusic" title="Музыка">🎵</button>
+      <button class="c-btn" id="btnTime" title="День / Ночь">☀️</button>
+      <button class="c-btn" id="btnSound" title="Звук">🔊</button>
+      <button class="c-btn" id="btnLang" title="Язык">RU</button>
+    </div>
+  </div>
+
+  <!-- LEFT BOOSTER RAIL -->
+  <div id="boost-rail">
+    <button class="rail-btn" id="btnX2">
+      <span class="rail-ico">⚡</span>
+      <span id="lblX2">x2 Доход</span>
+    </button>
+    <button class="rail-btn vip-btn" id="btnVip">
+      <span class="rail-ico">🎁</span>
+      <span id="lblVip">VIP-Кейс</span>
+    </button>
+    <button class="rail-btn" id="btnTurbo">
+      <span class="rail-ico">🔥</span>
+      <span id="lblTurbo">Турбо</span>
+      <div class="t-track"><div class="t-fill" id="turboFill"></div></div>
+    </button>
+  </div>
+
+  <!-- RIGHT CAMERA CONTROLS -->
+  <div id="cam-rail">
+    <button class="c-btn" id="btnZoomIn" title="Приблизить">+</button>
+    <button class="c-btn" id="btnZoomOut" title="Отдалить">−</button>
+    <button class="c-btn" id="btnCamReset" title="Центр">⌖</button>
+  </div>
+
+  <!-- SLIDE-UP DRAWER -->
+  <div id="drawer">
+    <div class="drawer-head">
+      <span class="drawer-title" id="drawerTitle">Цехи</span>
+      <div class="mult-group" id="multGroup">
+        <button class="mult-btn active" data-m="1">x1</button>
+        <button class="mult-btn" data-m="10">x10</button>
+        <button class="mult-btn" data-m="max">MAX</button>
+      </div>
+      <button class="close-x" id="btnCloseDrawer">✕</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </div>
+
+  <!-- BOTTOM DOCK -->
+  <div id="dock-wrap">
+    <div id="dock">
+      <button class="dock-btn" data-tab="ws">
+        <span class="dock-ico">🏭</span>
+        <span id="tabWs">Цехи</span>
+        <span class="badge" id="badgeWs"></span>
+      </button>
+      <button class="dock-btn" data-tab="infra">
+        <span class="dock-ico">🏗️</span>
+        <span id="tabInfra">Инфра</span>
+      </button>
+      <button class="dock-btn" data-tab="quests">
+        <span class="dock-ico">📋</span>
+        <span id="tabQuests">Квесты</span>
+        <span class="badge" id="badgeQuests"></span>
+      </button>
+      <button class="dock-btn" data-tab="fran">
+        <span class="dock-ico">👑</span>
+        <span id="tabFran">Франшиза</span>
+      </button>
+      <button class="dock-btn" data-tab="garage">
+        <span class="dock-ico">🚘</span>
+        <span id="tabGarage">Гараж</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ========================================================================
+         1. SAFE DOM HELPERS & CANVAS SETUP
+         ======================================================================== */
+      const $ = (id) => document.getElementById(id);
+      const on = (el, ev, fn, opts) => {
+        if (el && typeof el.addEventListener === 'function') {
+          el.addEventListener(ev, fn, opts);
+        }
+      };
+
+      const canvas = $('gameCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      let W = window.innerWidth || 360;
+      let H = window.innerHeight || 640;
+      let DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+      function drawRoundRect(c, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + rad, y);
+        c.lineTo(x + w - rad, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rad);
+        c.lineTo(x + w, y + h - rad);
+        c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        c.lineTo(x + rad, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rad);
+        c.lineTo(x, y + rad);
+        c.quadraticCurveTo(x, y, x + rad, y);
+        c.closePath();
+      }
+
+      function shadeHex(hex, amt) {
+        let col = hex.replace('#', '');
+        if (col.length === 3) col = col[0] + col[0] + col[1] + col[1] + col[2] + col[2];
+        const num = parseInt(col, 16);
+        const r = Math.min(255, Math.max(0, (num >> 16) + amt));
+        const g = Math.min(255, Math.max(0, ((num >> 8) & 0xff) + amt));
+        const b = Math.min(255, Math.max(0, (num & 0xff) + amt));
+        return 'rgb(' + r + ',' + g + ',' + b + ')';
+      }
+
+      function fmt$(n) {
+        if (!isFinite(n)) return '$0';
+        if (n < 1000) return '$' + Math.floor(n);
+        const units = ['K', 'M', 'B', 'T'];
+        let u = -1;
+        let v = n;
+        while (v >= 1000 && u < units.length - 1) { v /= 1000; u++; }
+        return '$' + (v >= 100 ? v.toFixed(0) : v.toFixed(1)) + units[u];
+      }
+
+      function lerpAngle(a, b, t) {
+        let diff = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        return a + diff * Math.min(1, t);
+      }
+
+      /* ========================================================================
+         2. AUDIO & BACKGROUND MUSIC (WEB AUDIO API SYNTH)
+         ======================================================================== */
+      const audio = {
+        ctx: null,
+        enabled: true,
+        ensureCtx() {
+          try {
+            if (!this.ctx) {
+              const AC = window.AudioContext || window.webkitAudioContext;
+              if (!AC) return null;
+              this.ctx = new AC();
+            }
+            if (this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            return this.ctx;
+          } catch (e) {
+            return null;
+          }
+        },
+        beep(freq, dur, type, vol) {
+          if (!this.enabled) return;
+          try {
+            const c = this.ensureCtx();
+            if (!c) return;
+            const o = c.createOscillator();
+            const g = c.createGain();
+            o.type = type || 'sine';
+            o.frequency.setValueAtTime(freq, c.currentTime);
+            g.gain.setValueAtTime(vol || 0.06, c.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+            o.connect(g);
+            g.connect(c.destination);
+            o.start();
+            o.stop(c.currentTime + dur);
+          } catch (e) {}
+        },
+        cash() { this.beep(880, 0.08, 'triangle', 0.06); setTimeout(() => this.beep(1320, 0.11, 'triangle', 0.06), 60); },
+        click() { this.beep(520, 0.04, 'sine', 0.04); },
+        build() { this.beep(360, 0.08, 'square', 0.04); setTimeout(() => this.beep(540, 0.12, 'triangle', 0.06), 70); }
+      };
+
+      const bgm = {
+        timer: null,
+        enabled: true,
+        step: 0,
+        // Бодрая, приятная прогрессия (Am - F - C - G)
+        arpNotes: [
+          440.00, 523.25, 659.25, 523.25, 440.00, 659.25, 523.25, 392.00,
+          349.23, 440.00, 523.25, 440.00, 349.23, 523.25, 440.00, 329.63,
+          261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 392.00,
+          392.00, 493.88, 587.33, 493.88, 392.00, 587.33, 493.88, 329.63
+        ],
+        bassNotes: [110.00, 87.31, 65.41, 98.00],
+
+        unlockAndStart() {
+          if (!this.enabled || !audio.enabled) return;
+          try {
+            const c = audio.ensureCtx();
+            if (!c || this.timer) return;
+
+            this.timer = setInterval(() => {
+              if (!this.enabled || !audio.enabled || !audio.ctx || audio.ctx.state !== 'running') return;
+              try {
+                const now = audio.ctx.currentTime;
+                const idx = this.step % this.arpNotes.length;
+                const freq = this.arpNotes[idx];
+
+                // Мягкое арпеджио
+                const osc = audio.ctx.createOscillator();
+                const gain = audio.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(0.022, now + 0.018);
+                gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.20);
+                osc.connect(gain);
+                gain.connect(audio.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.22);
+
+                // Тёплый басовый пэд
+                if (idx % 8 === 0) {
+                  const bassFreq = this.bassNotes[Math.floor(idx / 8) % this.bassNotes.length];
+                  const pad = audio.ctx.createOscillator();
+                  const pGain = audio.ctx.createGain();
+                  pad.type = 'sine';
+                  pad.frequency.setValueAtTime(bassFreq, now);
+                  pGain.gain.setValueAtTime(0.001, now);
+                  pGain.gain.linearRampToValueAtTime(0.032, now + 0.12);
+                  pGain.gain.exponentialRampToValueAtTime(0.001, now + 1.75);
+                  pad.connect(pGain);
+                  pGain.connect(audio.ctx.destination);
+                  pad.start(now);
+                  pad.stop(now + 1.8);
+                }
+
+                // Лёгкий пульс бочки
+                if (this.step % 2 === 0) {
+                  const kick = audio.ctx.createOscillator();
+                  const kGain = audio.ctx.createGain();
+                  kick.type = 'sine';
+                  kick.frequency.setValueAtTime(118, now);
+                  kick.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+                  kGain.gain.setValueAtTime(0.042, now);
+                  kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                  kick.connect(kGain);
+                  kGain.connect(audio.ctx.destination);
+                  kick.start(now);
+                  kick.stop(now + 0.14);
+                }
+
+                this.step++;
+              } catch (e) {}
+            }, 220);
+          } catch (e) {}
+        },
+
+        toggle() {
+          this.enabled = !this.enabled;
+          if (this.enabled && audio.enabled) this.unlockAndStart();
+          return this.enabled;
+        }
+      };
+
+      /* ========================================================================
+         3. VK BRIDGE HELPERS (INIT & ADS WITH SAFE FALLBACK)
+         ======================================================================== */
+      const vkState = { ready: false, isVK: false };
+
+      function initVK() {
+        try {
+          if (typeof window.vkBridge === 'undefined') return;
+          vkState.isVK = /vk_app_id|vk_user_id/.test(window.location.search);
+          window.vkBridge.send('VKWebAppInit')
+            .then(() => {
+              vkState.ready = true;
+              if (vkState.isVK) {
+                window.vkBridge.send('VKWebAppShowBannerAd', {
+                  banner_location: 'bottom'
+                }).catch(() => {});
+              }
+            })
+            .catch(() => {});
+        } catch (e) {}
+      }
+
+      function showVKInterstitial() {
+        try {
+          if (vkState.ready && vkState.isVK && typeof window.vkBridge !== 'undefined') {
+            window.vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'interstitial' }).catch(() => {});
+          }
+        } catch (e) {}
+      }
+
+      function showVKRewarded(onReward) {
+        if (!vkState.ready || !vkState.isVK || typeof window.vkBridge === 'undefined') {
+          if (typeof onReward === 'function') onReward();
+          return;
+        }
+        try {
+          window.vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'reward' })
+            .then(data => {
+              if (data && data.result) {
+                if (typeof onReward === 'function') onReward();
+              } else {
+                showToast(STR[lang].adFail);
+              }
+            })
+            .catch(() => {
+              showToast(STR[lang].adFail);
+            });
+        } catch (e) {
+          if (typeof onReward === 'function') onReward();
+        }
+      }
+
+      /* ========================================================================
+         4. LOCALIZATION & GAME DATA
+         ======================================================================== */
+      let lang = 'ru';
+      const STR = {
+        ru: {
+          ws: 'Цехи', infra: 'Инфра', quests: 'Квесты', fran: 'Франшиза', garage: 'Гараж',
+          x2: 'x2 Доход', vip: 'VIP-Кейс', turbo: 'Турбо', perSec: '/с',
+          build: 'Построить', upg: 'Улучшить', lvl: 'Ур.', claim: 'Забрать', done: 'Готово',
+          locked: 'Не открыта', open: 'В коллекции', franBtn: 'Открыть Франшизу',
+          franDesc: 'Сброс прогресса ради постоянного множителя дохода x2!',
+          vipToast: 'VIP-клиент уже едет в сервис!',
+          x2Toast: 'Бустер x2 Доход активен 45 сек!',
+          turboToast: 'ТУРБО-СМЕНА! Скорость x2.5!',
+          turboWait: 'Зарядите Турбо, обслуживая машины',
+          adFail: 'Реклама сейчас недоступна, попробуйте позже',
+          signTop: 'АВТОСЕРВИС', signSub: '24/7 ВЪЕЗД →'
+        },
+        en: {
+          ws: 'Workshops', infra: 'Infra', quests: 'Quests', fran: 'Franchise', garage: 'Garage',
+          x2: 'x2 Income', vip: 'VIP Case', turbo: 'Turbo', perSec: '/s',
+          build: 'Build', upg: 'Upgrade', lvl: 'Lv.', claim: 'Claim', done: 'Done',
+          locked: 'Undiscovered', open: 'Collected', franBtn: 'Start Franchise',
+          franDesc: 'Reset progress for a permanent x2 income multiplier!',
+          vipToast: 'VIP client is on the way!',
+          x2Toast: 'x2 Income active for 45s!',
+          turboToast: 'TURBO SHIFT! Speed x2.5!',
+          turboWait: 'Charge Turbo by servicing cars',
+          adFail: 'Ad is unavailable right now, try later',
+          signTop: 'AUTO SERVICE', signSub: '24/7 ENTRANCE →'
+        }
+      };
+
+      const WORKSHOPS = [
+        { id: 'wash',     ru: 'Автомойка',        en: 'Car Wash',        ico: '🚿', x: 2.8,  y: 11.2, w: 4.6, d: 3.8, baseCost: 0,      basePay: 18,    dur: 3.6, color: '#0284c7' },
+        { id: 'tires',    ru: 'Шиномонтаж',       en: 'Tire Service',    ico: '🛞', x: 9.2,  y: 11.2, w: 4.6, d: 3.8, baseCost: 250,    basePay: 65,    dur: 4.2, color: '#f97316' },
+        { id: 'mechanic', ru: 'Слесарный цех',    en: 'Mechanic Shop',   ico: '🔧', x: 15.6, y: 11.2, w: 4.6, d: 3.8, baseCost: 1400,   basePay: 220,   dur: 5.0, color: '#dc2626' },
+        { id: 'paint',    ru: 'Покрасочная',      en: 'Paint Booth',     ico: '🎨', x: 2.8,  y: 17.4, w: 4.6, d: 3.8, baseCost: 8500,   basePay: 780,   dur: 5.6, color: '#a855f7' },
+        { id: 'dyno',     ru: 'Чип-тюнинг и Дино',en: 'Chip & Dyno',     ico: '🔥', x: 9.2,  y: 17.4, w: 4.6, d: 3.8, baseCost: 45000,  basePay: 2800,  dur: 6.2, color: '#eab308' },
+        { id: 'ev',       ru: 'EV-Хаб',           en: 'EV Hub',          ico: '⚡', x: 15.6, y: 17.4, w: 4.6, d: 3.8, baseCost: 220000, basePay: 11500, dur: 6.8, color: '#10b981' }
+      ];
+
+      const INFRA_LIST = [
+        { id: 'parking', ru: 'Парковка (+2 места)', en: 'Parking (+2 spots)', ico: '🅿️', base: 180,  max: 4 },
+        { id: 'ads',     ru: 'Реклама (+поток)',    en: 'Ads (+traffic)',     ico: '📢', base: 320,  max: 6 },
+        { id: 'speed',   ru: 'Персонал (+скорость)',en: 'Staff (+speed)',     ico: '👷', base: 450,  max: 8 }
+      ];
+
+      const CAR_CLASSES = [
+        { id: 'hatch', ru: 'Хэтчбек',    en: 'Hatchback',  len: 1.55, wid: 0.84, h: 15, mult: 1.0, colors: ['#ef4444', '#3b82f6', '#f59e0b', '#e2e8f0'] },
+        { id: 'sedan', ru: 'Седан',      en: 'Sedan',      len: 1.75, wid: 0.88, h: 15, mult: 1.3, colors: ['#10b981', '#6366f1', '#ec4899', '#cbd5e1'] },
+        { id: 'suv',   ru: 'Внедорожник',en: 'SUV',        len: 1.88, wid: 0.96, h: 19, mult: 1.7, colors: ['#0ea5e9', '#334155', '#d97706', '#f8fafc'] },
+        { id: 'sport', ru: 'Спорткар',   en: 'Sports Car', len: 1.78, wid: 0.92, h: 13, mult: 2.4, colors: ['#dc2626', '#facc15', '#8b5cf6', '#06b6d4'] },
+        { id: 'evcar', ru: 'Электрокар', en: 'EV Coupe',   len: 1.76, wid: 0.90, h: 14, mult: 2.8, colors: ['#34d399', '#38bdf8', '#f8fafc'] },
+        { id: 'vip',   ru: 'VIP Гиперкар',en:'VIP Hyper',  len: 1.85, wid: 0.95, h: 13, mult: 4.5, colors: ['#facc15'] }
+      ];
+
+      const QUESTS = [
+        { id: 'q1', ru: 'Обслужить 5 машин',       en: 'Service 5 cars',       target: 5,  type: 'cars',  reward: 200 },
+        { id: 'q2', ru: 'Построить Шиномонтаж',    en: 'Build Tire Service',   target: 1,  type: 'tires', reward: 500 },
+        { id: 'q3', ru: 'Обслужить 25 машин',      en: 'Service 25 cars',      target: 25, type: 'cars',  reward: 1800 },
+        { id: 'q4', ru: 'Построить Слесарный цех', en: 'Build Mechanic Shop',  target: 1,  type: 'mech',  reward: 3500 },
+        { id: 'q5', ru: 'Обслужить 60 машин',      en: 'Service 60 cars',      target: 60, type: 'cars',  reward: 12000 }
+      ];
+
+      /* ========================================================================
+         5. STATE & ECONOMY
+         ======================================================================== */
+      const SAVE_KEY = 'autoservice_empire_vk_v1';
+      let state = {
+        money: 120,
+        totalEarned: 120,
+        rating: 4.6,
+        franchise: 0,
+        carsServiced: 0,
+        turboCharge: 30,
+        x2Timer: 0,
+        turboTimer: 0,
+        vipCd: 0,
+        ws: {
+          wash: { lvl: 1 }, tires: { lvl: 0 }, mechanic: { lvl: 0 },
+          paint: { lvl: 0 }, dyno: { lvl: 0 }, ev: { lvl: 0 }
+        },
+        infra: { parking: 0, ads: 0, speed: 0 },
+        questsDone: {},
+        garage: { hatch: true }
+      };
+
+      function loadGame() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return;
+          const d = JSON.parse(raw);
+          if (typeof d.money === 'number' && isFinite(d.money)) state.money = d.money;
+          if (typeof d.totalEarned === 'number' && isFinite(d.totalEarned)) state.totalEarned = d.totalEarned;
+          if (typeof d.rating === 'number' && isFinite(d.rating)) state.rating = d.rating;
+          if (typeof d.franchise === 'number' && isFinite(d.franchise)) state.franchise = d.franchise;
+          if (typeof d.carsServiced === 'number' && isFinite(d.carsServiced)) state.carsServiced = d.carsServiced;
+          if (typeof d.turboCharge === 'number' && isFinite(d.turboCharge)) state.turboCharge = d.turboCharge;
+          if (d.ws) WORKSHOPS.forEach(w => { if (d.ws[w.id]) state.ws[w.id].lvl = d.ws[w.id].lvl || 0; });
+          if (state.ws.wash.lvl < 1) state.ws.wash.lvl = 1;
+          if (d.infra) state.infra = Object.assign(state.infra, d.infra);
+          if (d.questsDone) state.questsDone = d.questsDone;
+          if (d.garage) state.garage = Object.assign(state.garage, d.garage);
+        } catch (e) {}
+      }
+
+      function saveGame() {
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {}
+      }
+
+      function getFranMult() { return Math.pow(2, state.franchise); }
+      function getGlobalMult() { return getFranMult() * (state.x2Timer > 0 ? 2 : 1); }
+
+      function getWsCost(id, count) {
+        const w = WORKSHOPS.find(x => x.id === id);
+        const lvl = state.ws[id].lvl;
+        if (lvl === 0) return w.baseCost;
+        const base = Math.max(45, w.baseCost * 0.45);
+        let sum = 0;
+        const n = count || 1;
+        for (let i = 0; i < n; i++) sum += Math.floor(base * Math.pow(1.24, lvl - 1 + i));
+        return sum;
+      }
+
+      function getWsPay(id) {
+        const w = WORKSHOPS.find(x => x.id === id);
+        const lvl = state.ws[id].lvl;
+        if (lvl <= 0) return 0;
+        return w.basePay * (1 + (lvl - 1) * 0.55) * getGlobalMult();
+      }
+
+      function getWsDur(id) {
+        const w = WORKSHOPS.find(x => x.id === id);
+        const speedMult = (1 + state.infra.speed * 0.14) * (state.turboTimer > 0 ? 2.5 : 1);
+        return Math.max(1.1, w.dur / speedMult);
+      }
+
+      function getIncomePerSec() {
+        let total = 0;
+        WORKSHOPS.forEach(w => {
+          if (state.ws[w.id].lvl > 0) total += getWsPay(w.id) / (getWsDur(w.id) + 2.4);
+        });
+        return total;
+      }
+
+      function getInfraCost(id) {
+        const inf = INFRA_LIST.find(x => x.id === id);
+        return Math.floor(inf.base * Math.pow(2.1, state.infra[id]));
+      }
+
+      function addMoney(amt, pop) {
+        state.money += amt;
+        state.totalEarned += amt;
+        if (pop) {
+          const pill = $('moneyPill');
+          if (pill) {
+            pill.classList.remove('pop');
+            void pill.offsetWidth;
+            pill.classList.add('pop');
+            setTimeout(() => pill.classList.remove('pop'), 160);
+          }
+        }
+      }
+
+      /* ========================================================================
+         6. CAMERA & ISOMETRIC PROJECTION (2:1)
+         ======================================================================== */
+      const TILE_W = 54;
+      const TILE_H = 27;
+      const cam = { x: 0, y: 0, zoom: 1, minZ: 0.45, maxZ: 2.1 };
+
+      function iso(wx, wy, wz) {
+        return {
+          x: (wx - wy) * (TILE_W * 0.5),
+          y: (wx + wy) * (TILE_H * 0.5) - (wz || 0)
+        };
+      }
+
+      function screenToWorld(sx, sy) {
+        const ix = (sx - W * 0.5) / cam.zoom + cam.x;
+        const iy = (sy - H * 0.5) / cam.zoom + cam.y;
+        const wx = (ix / (TILE_W * 0.5) + iy / (TILE_H * 0.5)) * 0.5;
+        const wy = (iy / (TILE_H * 0.5) - ix / (TILE_W * 0.5)) * 0.5;
+        return { x: wx, y: wy };
+      }
+
+      function resetCamera() {
+        const center = iso(11.6, 13.6, 0);
+        cam.x = center.x;
+        cam.y = center.y;
+        cam.zoom = Math.max(0.55, Math.min(1.12, Math.min(W / 920, H / 640)));
+      }
+
+      function resize() {
+        W = window.innerWidth || 360;
+        H = window.innerHeight || 640;
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(W * DPR);
+        canvas.height = Math.floor(H * DPR);
+        canvas.style.width = W + 'px';
+        canvas.style.height = H + 'px';
+      }
+      on(window, 'resize', () => {
+        resize();
+        render(performance.now() / 1000);
+      });
+
+      /* ========================================================================
+         7. PROCEDURAL TEXTURES (256x256 GRASS & ASPHALT PATTERNS)
+         ======================================================================== */
+      let grassFill = '#52864b';
+      let asphaltFill = '#475569';
+
+      function buildGrassPattern() {
+        try {
+          const off = document.createElement('canvas');
+          off.width = 256; off.height = 256;
+          const g = off.getContext('2d');
+          if (!g) return;
+          g.fillStyle = '#558b4e';
+          g.fillRect(0, 0, 256, 256);
+          g.fillStyle = 'rgba(72, 120, 66, 0.42)';
+          for (let i = -256; i < 512; i += 48) {
+            g.beginPath();
+            g.moveTo(i, 0); g.lineTo(i + 24, 0);
+            g.lineTo(i - 232, 256); g.lineTo(i - 256, 256);
+            g.closePath(); g.fill();
+          }
+          for (let i = 0; i < 240; i++) {
+            const x = ((Math.sin(i * 12.98) * 43758.5) % 1 + 1) % 1 * 256;
+            const y = ((Math.sin(i * 78.23) * 43758.5) % 1 + 1) % 1 * 256;
+            g.fillStyle = i % 2 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.08)';
+            g.fillRect(x, y, 2, 3.5);
+          }
+          const fc = ['#fef08a', '#f8fafc', '#f9a8d4', '#93c5fd'];
+          for (let i = 0; i < 14; i++) {
+            const x = ((Math.sin(i * 91.7 + 2) * 43758.5) % 1 + 1) % 1 * 248 + 4;
+            const y = ((Math.sin(i * 37.1 + 5) * 43758.5) % 1 + 1) % 1 * 248 + 4;
+            g.fillStyle = fc[i % fc.length];
+            g.beginPath(); g.arc(x, y, 1.8, 0, Math.PI * 2); g.fill();
+          }
+          const pat = ctx.createPattern(off, 'repeat');
+          if (pat) grassFill = pat;
+        } catch (e) { grassFill = '#52864b'; }
+      }
+
+      function buildAsphaltPattern() {
+        try {
+          const off = document.createElement('canvas');
+          off.width = 256; off.height = 256;
+          const g = off.getContext('2d');
+          if (!g) return;
+          g.fillStyle = '#475569';
+          g.fillRect(0, 0, 256, 256);
+          for (let i = 0; i < 950; i++) {
+            const x = ((Math.sin(i * 19.13) * 43758.5) % 1 + 1) % 1 * 256;
+            const y = ((Math.sin(i * 63.71) * 43758.5) % 1 + 1) % 1 * 256;
+            g.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.055)' : 'rgba(15,23,42,0.095)';
+            g.fillRect(x, y, 2, 2);
+          }
+          const pat = ctx.createPattern(off, 'repeat');
+          if (pat) asphaltFill = pat;
+        } catch (e) { asphaltFill = '#475569'; }
+      }
+
+      /* ========================================================================
+         8. WORLD ENTITIES, TREES, PARK & TRAFFIC
+         ======================================================================== */
+      const world = {
+        timeOfDay: 0.15,
+        autoCycle: true,
+        barrier: 0,
+        traffic: [],
+        clients: [],
+        particles: [],
+        floaters: [],
+        spawnT: 0.4,
+        trafficT: 0.5,
+        trees: [
+          [-7.4, -2.4, 1.65, 1, 0], [-6.1, -1.7, 1.35, 0, 1], [-2.1, -2.3, 1.75, 1, 2], [-0.9, -1.6, 1.4, 0, 0],
+          [3.6, -2.4, 1.7, 1, 1],   [4.9, -1.7, 1.35, 0, 2],  [9.4, -2.2, 1.65, 0, 0],  [10.7, -1.8, 1.45, 1, 1],
+          [15.4, -2.3, 1.75, 1, 2], [16.7, -1.7, 1.4, 0, 0],  [21.6, -2.2, 1.7, 1, 0],  [23.0, -1.6, 1.45, 0, 1],
+          [27.2, -2.1, 1.8, 1, 2],  [28.4, -1.4, 1.4, 0, 0],
+          [-4.6, 7.0, 1.65, 1, 0],  [-3.8, 8.2, 1.35, 0, 2],  [-4.8, 11.4, 1.75, 1, 1], [-4.0, 12.6, 1.4, 0, 0],
+          [-4.4, 17.6, 1.7, 0, 1],  [-3.7, 18.8, 1.45, 1, 2], [-3.6, 22.8, 1.65, 1, 0], [-2.5, 23.6, 1.35, 0, 1],
+          [24.4, 6.8, 1.65, 0, 2],  [25.6, 7.6, 1.8, 1, 0],   [24.6, 11.8, 1.5, 1, 1],  [25.8, 12.7, 1.75, 0, 0],
+          [24.4, 17.2, 1.65, 0, 1], [25.6, 18.2, 1.8, 1, 2],  [24.2, 22.2, 1.55, 1, 0], [25.4, 23.2, 1.75, 0, 2],
+          [3.2, 25.8, 1.65, 0, 0],  [4.4, 26.5, 1.45, 1, 1],  [9.8, 25.8, 1.75, 1, 2],  [11.1, 26.4, 1.4, 0, 0],
+          [16.8, 25.8, 1.7, 0, 1],  [18.1, 26.5, 1.5, 1, 0],  [21.6, 25.9, 1.75, 1, 2]
+        ],
+        benches: [
+          { x: -1.6, y: 12.4, dir: 0 }, { x: -1.6, y: 17.6, dir: 0 },
+          { x: 9.2,  y: 24.9, dir: 1 }, { x: 15.4, y: 24.9, dir: 1 }
+        ],
+        lamps: [
+          [-3.8, 4.9], [2.2, 4.9], [8.2, 4.9], [16.8, 4.9], [22.4, 4.9],
+          [1.6, 10.6], [1.6, 17.0], [1.6, 23.4], [22.3, 10.6], [22.3, 17.0], [22.3, 23.4],
+          [8.0, 23.5], [16.6, 23.5]
+        ]
+      };
+
+      function spawnParticles(x, y, z, color, count, bubble) {
+        for (let i = 0; i < count; i++) {
+          world.particles.push({
+            x: x + (Math.random() - 0.5) * 0.7,
+            y: y + (Math.random() - 0.5) * 0.7,
+            z: z + Math.random() * 6,
+            vx: (Math.random() - 0.5) * 1.1,
+            vy: (Math.random() - 0.5) * 1.1,
+            vz: 14 + Math.random() * 18,
+            life: 0.55 + Math.random() * 0.35,
+            maxLife: 0.9,
+            r: bubble ? 3 + Math.random() * 2.5 : 2 + Math.random() * 1.8,
+            color: color
+          });
+        }
+      }
+
+      function spawnFloater(x, y, z, text, color, size) {
+        world.floaters.push({ x, y, z, text, color: color || '#4ade80', size: size || 16, life: 1.15, maxLife: 1.15 });
+      }
+
+      function isWsBusy(wsId) {
+        return world.clients.some(c => c.wsId === wsId && (c.phase === 'to_bay' || c.phase === 'servicing'));
+      }
+
+      function findFreePark() {
+        const maxSpots = Math.min(12, 4 + state.infra.parking * 2);
+        for (let i = 0; i < maxSpots; i++) {
+          if (!world.clients.some(c => c.parkSpot === i)) return i;
+        }
+        return null;
+      }
+
+      function spawnTraffic() {
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        const laneY = dir === 1 ? (Math.random() < 0.5 ? 3.15 : 3.92) : (Math.random() < 0.5 ? 1.32 : 2.1);
+        const body = CAR_CLASSES[Math.floor(Math.random() * 4)];
+        world.traffic.push({
+          body,
+          color: body.colors[Math.floor(Math.random() * body.colors.length)],
+          x: dir === 1 ? -26 : 48,
+          y: laneY,
+          z: 0,
+          angle: dir === 1 ? 0 : Math.PI,
+          spd: (5.2 + Math.random() * 2.4) * dir
+        });
+      }
+
+      function spawnClient(forceVip) {
+        const open = WORKSHOPS.filter(w => state.ws[w.id].lvl > 0);
+        if (!open.length) return;
+        const ws = open[Math.floor(Math.random() * open.length)];
+        const free = !isWsBusy(ws.id);
+        const park = free ? null : findFreePark();
+        if (!free && park === null) return;
+
+        const maxPool = Math.min(4, 2 + Math.floor(state.infra.ads / 2));
+        const body = forceVip ? CAR_CLASSES[5] : (ws.id === 'ev' ? CAR_CLASSES[4] : CAR_CLASSES[Math.floor(Math.random() * maxPool)]);
+        world.clients.push({
+          body,
+          isVip: !!forceVip,
+          color: forceVip ? '#facc15' : body.colors[Math.floor(Math.random() * body.colors.length)],
+          newColor: ['#ec4899', '#8b5cf6', '#06b6d4', '#16a34a', '#dc2626'][Math.floor(Math.random() * 5)],
+          wsId: ws.id,
+          x: -24.0,
+          y: 3.85,
+          z: 0,
+          angle: 0,
+          phase: 'hw_in',
+          parkSpot: free ? null : park,
+          wps: [],
+          patience: 26,
+          maxPatience: 26,
+          progress: 0,
+          dur: getWsDur(ws.id),
+          fxT: 0,
+          blinker: false,
+          braking: false
+        });
+      }
+
+      function buildBayWaypoints(c, ws) {
+        const bayX = ws.x + ws.w * 0.5;
+        const bayY = ws.y + ws.d * 0.54;
+        const frontY = ws.y + ws.d + 0.85;
+        const aisleX = ws.x < 8 ? 8.3 : 14.7;
+        return [
+          { x: c.x, y: 10.2 },
+          { x: aisleX, y: 10.2 },
+          { x: aisleX, y: frontY },
+          { x: bayX, y: frontY },
+          { x: bayX, y: bayY }
+        ];
+      }
+
+      function buildExitWaypoints(ws) {
+        const bayX = ws.x + ws.w * 0.5;
+        const frontY = ws.y + ws.d + 0.85;
+        return [
+          { x: bayX, y: frontY },
+          { x: 14.7, y: frontY },
+          { x: 14.7, y: 10.2 },
+          { x: 14.3, y: 10.2 },
+          { x: 14.3, y: 3.85 }
+        ];
+      }
+
+      function moveCar(c, tx, ty, spd, dt) {
+        const dx = tx - c.x, dy = ty - c.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.08) { c.x = tx; c.y = ty; return true; }
+        c.angle = lerpAngle(c.angle, Math.atan2(dy, dx), dt * 10);
+        const step = Math.min(dist, spd * dt);
+        c.x += (dx / dist) * step;
+        c.y += (dy / dist) * step;
+        return false;
+      }
+
+      /* ========================================================================
+         9. UPDATE LOOP
+         ======================================================================== */
+      function update(dt) {
+        if (world.autoCycle) world.timeOfDay = (world.timeOfDay + dt * 0.008) % 1;
+        if (state.x2Timer > 0) state.x2Timer = Math.max(0, state.x2Timer - dt);
+        if (state.turboTimer > 0) state.turboTimer = Math.max(0, state.turboTimer - dt);
+        if (state.vipCd > 0) state.vipCd = Math.max(0, state.vipCd - dt);
+
+        world.trafficT -= dt;
+        if (world.trafficT <= 0 && world.traffic.length < 10) {
+          spawnTraffic();
+          world.trafficT = 0.85 + Math.random() * 1.1;
+        }
+        for (let i = world.traffic.length - 1; i >= 0; i--) {
+          const t = world.traffic[i];
+          t.x += t.spd * dt;
+          if (t.x > 52 || t.x < -30) world.traffic.splice(i, 1);
+        }
+
+        world.spawnT -= dt;
+        if (world.spawnT <= 0) {
+          spawnClient(false);
+          const interval = Math.max(1.2, 3.6 - state.infra.ads * 0.35);
+          world.spawnT = interval;
+        }
+
+        const nearGate = world.clients.some(c => c.x > 10.6 && c.x < 15.8 && c.y > 3.2 && c.y < 7.2);
+        world.barrier += ((nearGate ? 1 : 0) - world.barrier) * Math.min(1, dt * 7);
+
+        const entryX = 12.6, spd = 4.3;
+        for (let i = world.clients.length - 1; i >= 0; i--) {
+          const c = world.clients[i];
+          const ws = WORKSHOPS.find(w => w.id === c.wsId);
+          c.blinker = false;
+          c.braking = false;
+
+          if (c.phase === 'hw_in') {
+            if (c.x > 7.5) { c.blinker = true; c.braking = true; }
+            if (moveCar(c, entryX, 3.85, c.x > 8.5 ? spd * 0.8 : spd * 1.45, dt)) c.phase = 'enter';
+          } else if (c.phase === 'enter') {
+            c.blinker = true;
+            if (moveCar(c, entryX, 6.2, spd * 0.85, dt)) {
+              if (c.parkSpot !== null) c.phase = 'to_park';
+              else { c.wps = buildBayWaypoints(c, ws); c.phase = 'to_bay'; }
+            }
+          } else if (c.phase === 'to_park') {
+            const px = 8.4 + (c.parkSpot % 6) * 1.15;
+            const py = 7.4 + Math.floor(c.parkSpot / 6) * 1.6;
+            if (moveCar(c, px, py, spd, dt)) { c.angle = Math.PI * 0.5; c.phase = 'wait'; }
+          } else if (c.phase === 'wait') {
+            if (!isWsBusy(c.wsId)) {
+              c.parkSpot = null;
+              c.wps = buildBayWaypoints(c, ws);
+              c.phase = 'to_bay';
+            } else {
+              c.patience -= dt;
+              if (c.patience <= 0) {
+                c.parkSpot = null;
+                c.wps = [{ x: 14.3, y: 10.2 }, { x: 14.3, y: 3.85 }];
+                c.phase = 'exit';
+                state.rating = Math.max(1, +(state.rating - 0.1).toFixed(2));
+              }
+            }
+          } else if (c.phase === 'to_bay') {
+            if (!c.wps.length) { c.angle = -Math.PI * 0.5; c.phase = 'servicing'; c.dur = getWsDur(c.wsId); }
+            else {
+              const wp = c.wps[0];
+              if (moveCar(c, wp.x, wp.y, c.wps.length === 1 ? spd * 0.72 : spd, dt)) {
+                c.wps.shift();
+                if (!c.wps.length) { c.angle = -Math.PI * 0.5; c.phase = 'servicing'; c.dur = getWsDur(c.wsId); }
+              }
+            }
+          } else if (c.phase === 'servicing') {
+            c.progress += dt / c.dur;
+            c.z = ws.id === 'mechanic' ? Math.sin(Math.min(1, c.progress) * Math.PI) * 18 : 0;
+            c.fxT -= dt;
+            if (c.fxT <= 0) {
+              c.fxT = 0.18;
+              if (ws.id === 'wash') {
+                spawnParticles(c.x, c.y, 18, 'rgba(255,255,255,0.95)', 3, true);
+                spawnParticles(c.x, c.y, 15, 'rgba(56,189,248,0.9)', 2, false);
+              } else if (ws.id === 'tires') spawnParticles(c.x, c.y, 12, '#f59e0b', 2, false);
+              else if (ws.id === 'mechanic') spawnParticles(c.x, c.y, 24, '#facc15', 2, false);
+              else if (ws.id === 'paint') spawnParticles(c.x, c.y, 20, c.newColor, 3, true);
+              else if (ws.id === 'dyno') spawnParticles(c.x, c.y + 0.8, 10, '#f97316', 3, false);
+              else if (ws.id === 'ev') spawnParticles(c.x, c.y, 22, '#34d399', 2, false);
+            }
+            if (c.progress >= 1) {
+              c.progress = 1; c.z = 0;
+              if (ws.id === 'paint') c.color = c.newColor;
+              const pay = getWsPay(ws.id) * c.body.mult * (c.isVip ? 3 : 1);
+              addMoney(pay, c.isVip);
+              state.carsServiced++;
+              state.turboCharge = Math.min(100, state.turboCharge + 10);
+              state.garage[c.body.id] = true;
+              state.rating = Math.min(5, +(state.rating + 0.03).toFixed(2));
+              audio.cash();
+              spawnFloater(c.x, c.y, 50, (c.isVip ? '👑 +' : '+') + fmt$(pay), c.isVip ? '#fde047' : '#4ade80', 17);
+              spawnParticles(c.x, c.y, 22, '#22c55e', 6, false);
+              c.wps = buildExitWaypoints(ws);
+              c.phase = 'exit';
+            }
+          } else if (c.phase === 'exit') {
+            if (!c.wps.length) c.phase = 'hw_out';
+            else {
+              const wp = c.wps[0];
+              if (moveCar(c, wp.x, wp.y, spd, dt)) {
+                c.wps.shift();
+                if (!c.wps.length) c.phase = 'hw_out';
+              }
+            }
+          } else if (c.phase === 'hw_out') {
+            c.angle = lerpAngle(c.angle, 0, dt * 8);
+            c.x += spd * 1.55 * dt;
+            if (c.x > 50) world.clients.splice(i, 1);
+          }
+        }
+
+        for (let i = world.particles.length - 1; i >= 0; i--) {
+          const p = world.particles[i];
+          p.life -= dt;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= 32 * dt;
+          if (p.life <= 0) world.particles.splice(i, 1);
+        }
+        for (let i = world.floaters.length - 1; i >= 0; i--) {
+          const f = world.floaters[i];
+          f.life -= dt; f.z += 28 * dt;
+          if (f.life <= 0) world.floaters.splice(i, 1);
+        }
+      }
+
+      /* ========================================================================
+         10. ISOMETRIC DRAWING PRIMITIVES
+         ======================================================================== */
+      function drawPoly(pts, fill, stroke, lw) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+      }
+
+      function drawIsoQuad(x, y, w, d, z, fill, stroke, lw) {
+        drawPoly([iso(x, y, z), iso(x + w, y, z), iso(x + w, y + d, z), iso(x, y + d, z)], fill, stroke, lw);
+      }
+
+      function drawIsoBox(x, y, z, w, d, h, topC, leftC, rightC) {
+        const b0 = iso(x, y, z), b1 = iso(x + w, y, z), b2 = iso(x + w, y + d, z), b3 = iso(x, y + d, z);
+        const t0 = iso(x, y, z + h), t1 = iso(x + w, y, z + h), t2 = iso(x + w, y + d, z + h), t3 = iso(x, y + d, z + h);
+        drawPoly([b3, b2, t2, t3], leftC);
+        drawPoly([b1, b2, t2, t1], rightC);
+        drawPoly([t0, t1, t2, t3], topC);
+      }
+
+      /* ========================================================================
+         11. TERRAIN, PARK, ROAD, WORKSHOPS & CARS
+         ======================================================================== */
+      function drawTerrain(time) {
+        drawIsoQuad(-30, -18, 86, 62, 0, grassFill);
+
+        drawIsoQuad(-3.2, 8.0, 2.2, 16.5, 0, '#d6d3d1', '#a8a29e', 1);
+        drawIsoQuad(-2.8, 24.2, 26.8, 1.8, 0, '#d6d3d1', '#a8a29e', 1);
+        drawIsoQuad(23.6, 8.0, 1.9, 17.8, 0, '#d6d3d1', '#a8a29e', 1);
+
+        const pc = iso(-2.1, 15.0, 0);
+        ctx.fillStyle = '#a8a29e'; ctx.beginPath(); ctx.ellipse(pc.x, pc.y, 70, 36, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0284c7'; ctx.beginPath(); ctx.ellipse(pc.x, pc.y, 62, 31, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.ellipse(pc.x - 8, pc.y - 4, 38, 18, 0, 0, Math.PI * 2); ctx.fill();
+        const rip = (time * 16) % 32;
+        ctx.strokeStyle = 'rgba(224,242,254,' + Math.max(0, 1 - rip / 32) * 0.7 + ')';
+        ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(pc.x, pc.y, 8 + rip, 4 + rip * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#16a34a';
+        ctx.beginPath(); ctx.ellipse(pc.x + 24, pc.y + 8, 8, 4.5, 0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(pc.x - 26, pc.y + 9, 7, 4, -0.2, 0, Math.PI * 2); ctx.fill();
+
+        [[2.8, 10.1, 1.5, 0.55], [5.1, 10.1, 1.5, 0.55], [6.0, 24.4, 2.2, 0.7], [12.0, 24.4, 2.2, 0.7]].forEach(([fx, fy, fw, fd]) => {
+          drawIsoQuad(fx, fy, fw, fd, 0, '#57534e', '#a8a29e', 1);
+          drawIsoQuad(fx + 0.1, fy + 0.1, fw - 0.2, fd - 0.2, 0, '#16a34a');
+          for (let k = 0; k < 4; k++) {
+            const fp = iso(fx + 0.25 + k * (fw - 0.5) / 3, fy + fd * 0.5, 2);
+            ctx.fillStyle = k % 2 ? '#facc15' : '#f43f5e';
+            ctx.beginPath(); ctx.arc(fp.x, fp.y, 3, 0, Math.PI * 2); ctx.fill();
+          }
+        });
+
+        drawIsoQuad(-30, 0.45, 86, 0.4, 0, '#cbd5e1');
+        drawIsoQuad(-30, 0.85, 86, 3.65, 0, asphaltFill);
+        drawIsoQuad(-30, 4.5, 86, 0.4, 0, '#cbd5e1');
+        drawIsoQuad(-30, 0.42, 86, 0.08, 4, '#94a3b8');
+        drawIsoQuad(-30, 2.6, 86, 0.08, 0, '#facc15');
+        drawIsoQuad(-30, 2.74, 86, 0.08, 0, '#facc15');
+        for (let lx = -28; lx < 52; lx += 2.2) {
+          drawIsoQuad(lx, 1.72, 1.1, 0.07, 0, 'rgba(255,255,255,0.75)');
+          drawIsoQuad(lx, 3.58, 1.1, 0.07, 0, 'rgba(255,255,255,0.75)');
+        }
+
+        drawIsoQuad(1.6, 5.4, 20.8, 18.2, 0, '#cbd5e1', '#94a3b8', 1.5);
+        drawIsoQuad(1.9, 5.7, 20.2, 17.6, 0, asphaltFill);
+        drawIsoQuad(1.65, 5.45, 9.9, 0.14, 9, '#cbd5e1', '#475569', 0.8);
+        drawIsoQuad(15.4, 5.45, 7.0, 0.14, 9, '#cbd5e1', '#475569', 0.8);
+        drawIsoQuad(1.65, 5.45, 0.14, 18.1, 9, '#94a3b8', '#475569', 0.8);
+        drawIsoQuad(22.3, 5.45, 0.14, 18.1, 9, '#94a3b8', '#475569', 0.8);
+        drawIsoQuad(1.65, 23.5, 20.75, 0.14, 9, '#cbd5e1', '#475569', 0.8);
+
+        drawIsoQuad(11.4, 4.3, 4.2, 1.7, 0, asphaltFill);
+        drawIsoQuad(13.45, 4.5, 0.1, 1.4, 0, 'rgba(255,255,255,0.65)');
+        for (let cx = 11.7; cx < 15.3; cx += 0.45) drawIsoQuad(cx, 5.05, 0.24, 0.55, 0, 'rgba(248,250,252,0.85)');
+
+        function drawArrow(ax, ay, dx, dy) {
+          const p0 = iso(ax - dx * 0.45, ay - dy * 0.45, 0.5);
+          const p1 = iso(ax + dx * 0.45, ay + dy * 0.45, 0.5);
+          const pl = iso(ax + dx * 0.1 - dy * 0.25, ay + dy * 0.1 + dx * 0.25, 0.5);
+          const pr = iso(ax + dx * 0.1 + dy * 0.25, ay + dy * 0.1 - dx * 0.25, 0.5);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(248,250,252,0.55)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
+          ctx.moveTo(pl.x, pl.y); ctx.lineTo(p1.x, p1.y); ctx.lineTo(pr.x, pr.y); ctx.stroke();
+          ctx.restore();
+        }
+        drawArrow(12.6, 5.8, 0, 1); drawArrow(14.3, 5.8, 0, -1);
+        drawArrow(10.8, 10.2, -1, 0); drawArrow(14.7, 13.0, 0, 1);
+        drawArrow(8.3, 13.0, 0, 1); drawArrow(11.6, 16.0, -1, 0); drawArrow(11.6, 22.1, -1, 0);
+
+        const spots = 4 + state.infra.parking * 2;
+        drawIsoQuad(7.8, 6.4, 7.2, 3.3, 0, 'rgba(30,41,59,0.55)', '#94a3b8', 1);
+        for (let i = 0; i < Math.min(12, spots); i++) {
+          drawIsoQuad(8.0 + (i % 6) * 1.15, 6.7 + Math.floor(i / 6) * 1.5, 0.95, 1.3, 0, null, 'rgba(248,250,252,0.8)', 1.3);
+        }
+
+        WORKSHOPS.forEach(w => {
+          const hx = w.x + 1.0, hy = w.y + w.d + 0.04, hw = 2.6, hd = 0.42;
+          drawIsoQuad(hx, hy, hw, hd, 0.5, '#facc15');
+          for (let s = 0; s < 6; s++) drawIsoQuad(hx + 0.1 + s * 0.42, hy + 0.03, 0.2, hd - 0.06, 0.6, '#0f172a');
+
+          if (state.ws[w.id].lvl === 0) {
+            drawIsoQuad(w.x, w.y, w.w, w.d, 0, 'rgba(30, 58, 138, 0.34)');
+            ctx.save();
+            ctx.strokeStyle = 'rgba(147, 197, 253, 0.25)'; ctx.lineWidth = 1;
+            for (let gx = 1; gx < w.w; gx++) {
+              const a = iso(w.x + gx, w.y, 0.5), b = iso(w.x + gx, w.y + w.d, 0.5);
+              ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            }
+            for (let gy = 1; gy < w.d; gy++) {
+              const a = iso(w.x, w.y + gy, 0.5), b = iso(w.x + w.w, w.y + gy, 0.5);
+              ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            }
+            ctx.setLineDash([7, 5]); ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)'; ctx.lineWidth = 2;
+            const c0 = iso(w.x, w.y, 0.5), c1 = iso(w.x + w.w, w.y, 0.5), c2 = iso(w.x + w.w, w.y + w.d, 0.5), c3 = iso(w.x, w.y + w.d, 0.5);
+            ctx.beginPath(); ctx.moveTo(c0.x, c0.y); ctx.lineTo(c1.x, c1.y); ctx.lineTo(c2.x, c2.y); ctx.lineTo(c3.x, c3.y); ctx.closePath(); ctx.stroke();
+            ctx.restore();
+
+            drawIsoBox(w.x + 0.55, w.y + 0.55, 0, 1.0, 0.8, 5, '#b45309', '#92400e', '#78350f');
+            drawIsoBox(w.x + 0.65, w.y + 0.65, 5, 0.75, 0.55, 8, '#cbd5e1', '#94a3b8', '#64748b');
+
+            [[w.x + 0.25, w.y + 0.25], [w.x + w.w - 0.25, w.y + 0.25], [w.x + 0.25, w.y + w.d - 0.25], [w.x + w.w - 0.25, w.y + w.d - 0.25]].forEach(([cx, cy]) => {
+              const cp = iso(cx, cy, 0);
+              ctx.fillStyle = 'rgba(15,23,42,0.28)'; ctx.beginPath(); ctx.ellipse(cp.x + 3, cp.y + 2, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = '#f97316';
+              ctx.beginPath(); ctx.moveTo(cp.x, cp.y - 13); ctx.lineTo(cp.x - 5, cp.y + 1); ctx.lineTo(cp.x + 5, cp.y + 1); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = '#fff'; ctx.fillRect(cp.x - 2.6, cp.y - 7, 5.2, 2.5);
+            });
+
+            const lp = iso(w.x + w.w * 0.5, w.y + w.d * 0.52, 8);
+            ctx.save();
+            ctx.fillStyle = 'rgba(10, 15, 28, 0.85)';
+            ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)'; ctx.lineWidth = 1.5;
+            drawRoundRect(ctx, lp.x - 62, lp.y - 19, 124, 38, 9); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#fff'; ctx.font = '800 10.5px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(w.ico + ' ' + (lang === 'en' ? w.en : w.ru), lp.x, lp.y - 3);
+            ctx.fillStyle = state.money >= w.baseCost ? '#4ade80' : '#facc15';
+            ctx.font = '900 11px sans-serif';
+            ctx.fillText(fmt$(w.baseCost), lp.x, lp.y + 12);
+            ctx.restore();
+          } else {
+            const col = w.id === 'dyno' || w.id === 'ev' ? '#1e293b' : (w.id === 'paint' ? '#e2e8f0' : '#cbd5e1');
+            drawIsoQuad(w.x + 0.45, w.y + 0.45, w.w + 0.25, w.d + 0.25, 0, 'rgba(15,23,42,0.28)');
+            drawIsoQuad(w.x, w.y, w.w, w.d, 0, col, '#475569', 1.5);
+            if (w.id === 'wash') {
+              drawIsoQuad(w.x + 1.1, w.y + 0.8, 2.4, 2.8, 0, 'rgba(56,189,248,0.32)');
+              drawIsoQuad(w.x + 1.9, w.y + 1.4, 0.8, 1.7, 0.5, '#334155', '#64748b', 1);
+              for (let dg = 0; dg < 6; dg++) drawIsoQuad(w.x + 1.96, w.y + 1.5 + dg * 0.26, 0.68, 0.09, 0.6, '#0f172a');
+            }
+            if (w.id === 'ev') drawIsoQuad(w.x + 1.2, w.y + 0.8, 2.2, 2.6, 0, null, '#10b981', 2);
+          }
+        });
+      }
+
+      function drawGateAndSign() {
+        drawIsoBox(11.4, 5.35, 0, 0.4, 0.4, 20, '#facc15', '#eab308', '#ca8a04');
+        const piv = iso(11.75, 5.55, 13);
+        const tip = iso(11.75 + (1 - world.barrier * 0.72) * 1.75, 5.55, 13 + world.barrier * 34);
+        ctx.save();
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(piv.x, piv.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.setLineDash([7, 7]);
+        ctx.beginPath(); ctx.moveTo(piv.x, piv.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
+        ctx.restore();
+
+        drawIsoBox(18.2, 4.75, 0, 0.28, 0.28, 44, '#64748b', '#475569', '#334155');
+        const bp = iso(18.34, 4.89, 54);
+        ctx.save();
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+        drawRoundRect(ctx, bp.x - 56, bp.y - 16, 112, 30, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#facc15'; ctx.font = '900 9.5px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(STR[lang].signTop, bp.x, bp.y - 2);
+        ctx.fillStyle = '#38bdf8'; ctx.font = '800 8px sans-serif';
+        ctx.fillText(STR[lang].signSub, bp.x, bp.y + 9);
+        ctx.restore();
+      }
+
+      function drawHQ() {
+        const x = 2.6, y = 6.2, w = 4.4, d = 3.2;
+        drawIsoQuad(x + 0.5, y + 0.5, w + 0.3, d + 0.3, 0, 'rgba(15,23,42,0.32)');
+        drawIsoBox(x, y, 0, w, d, 30, '#e2e8f0', '#9a3412', '#7c2d12');
+        drawIsoBox(x + 0.1, y + 0.1, 30, w - 0.2, d - 0.2, 26, '#cbd5e1', '#b45309', '#92400e');
+        drawIsoBox(x + 0.4, y + d - 0.05, 6, 3.6, 0.08, 16, '#38bdf8', '#0ea5e9', '#0284c7');
+        drawIsoBox(x + 0.4, y + d - 0.05, 34, 3.6, 0.08, 15, '#7dd3fc', '#38bdf8', '#0284c7');
+        drawIsoBox(x + 0.6, y + 0.6, 56, 0.8, 0.8, 7, '#f8fafc', '#cbd5e1', '#94a3b8');
+        drawIsoBox(x + 1.8, y + 0.6, 56, 0.8, 0.8, 7, '#f8fafc', '#cbd5e1', '#94a3b8');
+        const sp = iso(x + w * 0.5, y + d * 0.5, 68);
+        ctx.save();
+        ctx.fillStyle = 'rgba(10,15,28,0.88)'; ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1.5;
+        drawRoundRect(ctx, sp.x - 56, sp.y - 11, 112, 21, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = '900 9.5px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('AUTO EMPIRE HQ', sp.x, sp.y + 3);
+        ctx.restore();
+      }
+
+      function drawWorkshop(w, time) {
+        if (state.ws[w.id].lvl === 0) return;
+        const wallH = 38;
+        drawIsoBox(w.x, w.y, 0, w.w, 0.28, wallH, '#e2e8f0', '#94a3b8', '#64748b');
+        drawIsoBox(w.x, w.y, 0, 0.28, w.d, wallH, '#cbd5e1', '#64748b', '#475569');
+        drawIsoBox(w.x + w.w - 0.28, w.y, 0, 0.28, w.d, wallH * 0.72, '#cbd5e1', '#64748b', '#475569');
+        drawIsoBox(w.x, w.y, wallH, w.w, 0.32, 5, w.color, shadeHex(w.color, -25), shadeHex(w.color, -45));
+
+        if (w.id === 'wash') {
+          const busy = world.clients.some(c => c.wsId === 'wash' && c.phase === 'servicing');
+          const gy = w.y + 1.85 + (busy ? Math.sin(time * 2.6) * 0.7 : -0.35);
+          drawIsoBox(w.x + 0.5, w.y + 0.45, 0, 0.42, 0.42, 16, '#38bdf8', '#0284c7', '#0369a1');
+          drawIsoBox(w.x + 1.0, w.y + 0.45, 0, 0.42, 0.42, 16, '#f87171', '#dc2626', '#991b1b');
+          drawIsoBox(w.x + 0.45, w.y + 1.1, 0, 0.32, 0.48, 12, '#facc15', '#eab308', '#ca8a04');
+          drawIsoBox(w.x + 1.0, gy, 0, 0.42, 0.42, 40, '#38bdf8', '#0284c7', '#0369a1');
+          drawIsoBox(w.x + 3.2, gy, 0, 0.42, 0.42, 40, '#38bdf8', '#0284c7', '#0369a1');
+          drawIsoBox(w.x + 1.0, gy, 36, 2.62, 0.42, 8, '#0284c7', '#0369a1', '#075985');
+          [w.x + 1.48, w.x + 3.12].forEach((bx, bi) => {
+            const bp = iso(bx, gy + 0.22, 18);
+            const wob = busy ? Math.sin(time * 18 + bi * 3) * 2.4 : 0;
+            ctx.save();
+            ctx.fillStyle = '#0ea5e9';
+            ctx.beginPath(); ctx.ellipse(bp.x + wob, bp.y, 7.5, 16, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 1.6;
+            for (let k = -10; k <= 10; k += 5) {
+              ctx.beginPath(); ctx.moveTo(bp.x - 5.5 + wob, bp.y + k); ctx.lineTo(bp.x + 5.5 + wob, bp.y + k + (busy ? Math.cos(time * 20) * 2 : 0)); ctx.stroke();
+            }
+            ctx.restore();
+          });
+        } else if (w.id === 'tires') {
+          drawIsoBox(w.x + 0.5, w.y + 0.45, 0, 1.3, 0.5, 22, '#334155', '#1e293b', '#0f172a');
+          drawIsoBox(w.x + 3.4, w.y + 0.6, 0, 0.6, 0.6, 16, '#ef4444', '#dc2626', '#991b1b');
+        } else if (w.id === 'mechanic') {
+          drawIsoBox(w.x + 1.15, w.y + 1.7, 0, 0.3, 0.3, 38, '#2563eb', '#1d4ed8', '#1e40af');
+          drawIsoBox(w.x + 3.15, w.y + 1.7, 0, 0.3, 0.3, 38, '#2563eb', '#1d4ed8', '#1e40af');
+          drawIsoBox(w.x + 0.5, w.y + 0.5, 0, 0.9, 0.5, 14, '#ef4444', '#b91c1c', '#7f1d1d');
+        } else if (w.id === 'paint') {
+          drawIsoBox(w.x + 0.4, w.y + 0.35, 32, 3.8, 0.15, 3, '#e879f9', '#d946ef', '#a21caf');
+          drawIsoBox(w.x + 0.4, w.y + 0.5, 0, 0.6, 0.6, 14, '#38bdf8', '#0284c7', '#0369a1');
+        } else if (w.id === 'dyno') {
+          drawIsoBox(w.x + 1.2, w.y + 1.4, 0, 2.2, 1.2, 3, '#475569', '#334155', '#1e293b');
+          drawIsoBox(w.x + 0.5, w.y + 0.45, 0, 0.9, 0.5, 22, '#0ea5e9', '#1e293b', '#0f172a');
+        } else if (w.id === 'ev') {
+          drawIsoBox(w.x + 0.6, w.y + 0.6, 0, 0.25, 0.25, 42, '#94a3b8', '#64748b', '#475569');
+          drawIsoBox(w.x + 3.7, w.y + 0.6, 0, 0.25, 0.25, 42, '#94a3b8', '#64748b', '#475569');
+          drawIsoBox(w.x + 0.4, w.y + 0.4, 42, 3.8, 2.8, 4, '#0284c7', '#0369a1', '#075985');
+          drawIsoBox(w.x + 3.5, w.y + 1.8, 0, 0.45, 0.45, 18, '#10b981', '#059669', '#047857');
+        }
+
+        const sp = iso(w.x + w.w * 0.5, w.y + 0.1, wallH + 14);
+        ctx.save();
+        ctx.fillStyle = 'rgba(10,15,28,0.88)';
+        ctx.strokeStyle = w.color; ctx.lineWidth = 1.6;
+        drawRoundRect(ctx, sp.x - 54, sp.y - 10, 108, 20, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = '800 9.5px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText((lang === 'en' ? w.en : w.ru) + ' • ' + state.ws[w.id].lvl, sp.x, sp.y + 3);
+        ctx.restore();
+      }
+
+      function drawIsoCar(c, isTraffic, nightA) {
+        const len = c.body.len * 0.5, wid = c.body.wid * 0.5, h = c.body.h;
+        const fx = Math.cos(c.angle), fy = Math.sin(c.angle), rx = -fy, ry = fx;
+        const pt = (f, r, z) => iso(c.x + fx * f + rx * r, c.y + fy * f + ry * r, c.z + z);
+        const ptG = (f, r) => iso(c.x + fx * f + rx * r + 0.12, c.y + fy * f + ry * r + 0.12, 0.4);
+
+        drawPoly([ptG(len * 1.04, wid * 1.08), ptG(len * 1.04, -wid * 1.08), ptG(-len * 1.04, -wid * 1.08), ptG(-len * 1.04, wid * 1.08)], 'rgba(10,15,28,0.42)');
+
+        if (nightA > 0.14) {
+          drawPoly([pt(len, -wid * 0.6, 5), pt(len + 2.3, -wid * 1.6, 1), pt(len + 2.3, wid * 1.6, 1), pt(len, wid * 0.6, 5)], 'rgba(254,249,195,' + (nightA * 0.52) + ')');
+        }
+
+        function drawWheel(wf, wr) {
+          const wp = pt(wf, wr, 4.5);
+          ctx.save();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.ellipse(wp.x, wp.y, 5.5, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath(); ctx.ellipse(wp.x, wp.y, 2.8, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#334155';
+          ctx.beginPath(); ctx.arc(wp.x, wp.y, 0.9, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        drawWheel(len * 0.58, wid * 0.96); drawWheel(-len * 0.58, wid * 0.96);
+        drawWheel(len * 0.58, -wid * 0.96); drawWheel(-len * 0.58, -wid * 0.96);
+
+        const b0 = pt(len, wid, 3.5), b1 = pt(len, -wid, 3.5), b2 = pt(-len, -wid, 3.5), b3 = pt(-len, wid, 3.5);
+        const t0 = pt(len * 0.96, wid, h * 0.66), t1 = pt(len * 0.96, -wid, h * 0.66), t2 = pt(-len * 0.96, -wid, h * 0.66), t3 = pt(-len * 0.96, wid, h * 0.66);
+        const cM = c.color, cD = shadeHex(cM, -36), cMid = shadeHex(cM, -15), cL = shadeHex(cM, 22);
+        drawPoly([b0, b1, t1, t0], cD); drawPoly([b1, b2, t2, t1], cMid);
+        drawPoly([b2, b3, t3, t2], cD); drawPoly([b3, b0, t0, t3], cMid);
+        drawPoly([t0, t1, t2, t3], cL);
+
+        const cl = len * 0.54, cw = wid * 0.84, ch = h * 1.18;
+        const cb0 = pt(cl, cw, h * 0.66), cb1 = pt(cl, -cw, h * 0.66), cb2 = pt(-cl, -cw, h * 0.66), cb3 = pt(-cl, cw, h * 0.66);
+        const ct0 = pt(cl * 0.68, cw * 0.86, ch), ct1 = pt(cl * 0.68, -cw * 0.86, ch), ct2 = pt(-cl * 0.76, -cw * 0.86, ch), ct3 = pt(-cl * 0.76, cw * 0.86, ch);
+        drawPoly([cb0, cb1, ct1, ct0], '#1e3a5f', '#0f172a', 0.8);
+        drawPoly([cb1, cb2, ct2, ct1], '#0f172a', '#020617', 0.8);
+        drawPoly([cb2, cb3, ct3, ct2], '#1e3a5f', '#0f172a', 0.8);
+        drawPoly([cb3, cb0, ct0, ct3], '#172554', '#020617', 0.8);
+        ctx.save(); ctx.strokeStyle = 'rgba(186,230,253,0.55)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo((cb0.x + cb1.x) * 0.5 - 2, (cb0.y + cb1.y) * 0.5); ctx.lineTo((ct0.x + ct1.x) * 0.5 + 2, (ct0.y + ct1.y) * 0.5); ctx.stroke();
+        ctx.restore();
+        drawPoly([ct0, ct1, ct2, ct3], cM, cD, 0.6);
+
+        const hl1 = pt(len * 0.99, wid * 0.65, h * 0.42), hl2 = pt(len * 0.99, -wid * 0.65, h * 0.42);
+        const tl1 = pt(-len * 0.99, wid * 0.65, h * 0.42), tl2 = pt(-len * 0.99, -wid * 0.65, h * 0.42);
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath(); ctx.arc(hl1.x, hl1.y, 2.3, 0, Math.PI * 2); ctx.arc(hl2.x, hl2.y, 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = c.braking ? '#ff2a2a' : '#dc2626';
+        ctx.beginPath(); ctx.arc(tl1.x, tl1.y, c.braking ? 2.7 : 2.1, 0, Math.PI * 2); ctx.arc(tl2.x, tl2.y, c.braking ? 2.7 : 2.1, 0, Math.PI * 2); ctx.fill();
+
+        if (!isTraffic && c.blinker && Math.floor(Date.now() / 220) % 2 === 0) {
+          const bl = pt(len * 0.96, wid * 0.88, h * 0.45);
+          ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(bl.x, bl.y, 3.4, 0, Math.PI * 2); ctx.fill();
+        }
+        if (!isTraffic && (c.phase === 'servicing' || c.phase === 'wait')) {
+          const bp = iso(c.x, c.y, c.z + ch + 16);
+          const pct = c.phase === 'servicing' ? Math.min(1, c.progress) : Math.max(0, c.patience / c.maxPatience);
+          ctx.fillStyle = 'rgba(7,11,20,0.85)'; drawRoundRect(ctx, bp.x - 22, bp.y - 4, 44, 7, 3); ctx.fill();
+          ctx.fillStyle = c.phase === 'servicing' ? '#22c55e' : '#f59e0b'; drawRoundRect(ctx, bp.x - 21, bp.y - 3, 42 * pct, 5, 2); ctx.fill();
+        }
+      }
+
+      function drawTree(tx, ty, sc, kind, shade, time, idx) {
+        const p = iso(tx, ty, 0), sw = Math.sin(time * 1.4 + idx) * 2.2;
+        ctx.fillStyle = 'rgba(15,23,42,0.24)';
+        ctx.beginPath(); ctx.ellipse(p.x + 12 * sc, p.y + 6 * sc, 18 * sc, 9 * sc, 0.15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(p.x - 3.2 * sc, p.y - 16 * sc, 6.4 * sc, 16 * sc);
+
+        const pal = [
+          ['#14532d', '#166534', '#15803d'],
+          ['#1e5631', '#2e7d32', '#4caf50'],
+          ['#065f46', '#047857', '#10b981']
+        ][shade || 0];
+
+        if (kind === 1) {
+          [{ y: -14, w: 18, h: 20, c: pal[0] }, { y: -26, w: 14, h: 18, c: pal[1] }, { y: -37, w: 10, h: 15, c: pal[2] }].forEach(t => {
+            ctx.fillStyle = t.c; ctx.beginPath();
+            ctx.moveTo(p.x + sw, p.y + (t.y - t.h) * sc);
+            ctx.lineTo(p.x - t.w * sc + sw * 0.5, p.y + t.y * sc);
+            ctx.lineTo(p.x + t.w * sc + sw * 0.5, p.y + t.y * sc);
+            ctx.closePath(); ctx.fill();
+          });
+        } else {
+          ctx.fillStyle = pal[0]; ctx.beginPath(); ctx.arc(p.x + sw, p.y - 24 * sc, 18 * sc, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = pal[1]; ctx.beginPath(); ctx.arc(p.x - 4 * sc + sw, p.y - 29 * sc, 13.5 * sc, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = pal[2]; ctx.beginPath(); ctx.arc(p.x - 6 * sc + sw, p.y - 33 * sc, 8.5 * sc, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      function drawLamp(lx, ly, nightA) {
+        const base = iso(lx, ly, 0), top = iso(lx, ly, 34);
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(top.x, top.y); ctx.stroke();
+        ctx.fillStyle = nightA > 0.15 ? '#fef08a' : '#cbd5e1';
+        ctx.beginPath(); ctx.arc(top.x, top.y, 3.5, 0, Math.PI * 2); ctx.fill();
+        if (nightA > 0.15) {
+          const g = ctx.createRadialGradient(top.x, top.y, 2, top.x, top.y, 34);
+          g.addColorStop(0, 'rgba(254,240,138,' + (nightA * 0.6) + ')');
+          g.addColorStop(1, 'rgba(254,240,138,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(top.x, top.y, 34, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      /* ========================================================================
+         12. RENDER LOOP
+         ======================================================================== */
+      function render(time) {
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        ctx.fillStyle = '#3b6637';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.save();
+        ctx.translate(W * 0.5, H * 0.5);
+        ctx.scale(cam.zoom, cam.zoom);
+        ctx.translate(-cam.x, -cam.y);
+
+        const nightA = Math.max(0, Math.sin((world.timeOfDay - 0.5) * Math.PI * 2)) * 0.45;
+        drawTerrain(time);
+
+        const list = [];
+        list.push({ d: 2.6 + 6.2 + 3.5, fn: drawHQ });
+        list.push({ d: 11.4 + 5.35, fn: drawGateAndSign });
+        WORKSHOPS.forEach(w => list.push({ d: w.x + w.y + w.d * 0.4, fn: () => drawWorkshop(w, time) }));
+        world.traffic.forEach(t => list.push({ d: t.x + t.y, fn: () => drawIsoCar(t, true, nightA) }));
+        world.clients.forEach(c => list.push({ d: c.x + c.y + 0.15, fn: () => drawIsoCar(c, false, nightA) }));
+        world.trees.forEach(([tx, ty, sc, kind, shade], idx) => list.push({ d: tx + ty, fn: () => drawTree(tx, ty, sc, kind, shade, time, idx) }));
+        world.benches.forEach(b => list.push({
+          d: b.x + b.y,
+          fn: () => {
+            drawIsoQuad(b.x + 0.18, b.y + 0.18, b.dir ? 1.15 : 0.45, b.dir ? 0.45 : 1.15, 0, 'rgba(15,23,42,0.22)');
+            drawIsoBox(b.x, b.y, 0, b.dir ? 1.1 : 0.4, b.dir ? 0.4 : 1.1, 8, '#b45309', '#92400e', '#78350f');
+          }
+        }));
+        world.lamps.forEach(([lx, ly]) => list.push({ d: lx + ly, fn: () => drawLamp(lx, ly, nightA) }));
+
+        list.sort((a, b) => a.d - b.d);
+        for (let i = 0; i < list.length; i++) list[i].fn();
+
+        world.particles.forEach(p => {
+          const sp = iso(p.x, p.y, p.z);
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(sp.x, sp.y, p.r, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+        world.floaters.forEach(f => {
+          const sp = iso(f.x, f.y, f.z);
+          ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+          ctx.font = '900 ' + f.size + 'px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
+          ctx.strokeText(f.text, sp.x, sp.y);
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, sp.x, sp.y);
+        });
+        ctx.globalAlpha = 1;
+        ctx.restore();
+
+        if (nightA > 0.02) {
+          ctx.fillStyle = 'rgba(7, 15, 38,' + nightA + ')';
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+
+      /* ========================================================================
+         13. INPUT: PAN, PINCH-TO-ZOOM, WHEEL & TAP-TO-BOOST
+         ======================================================================== */
+      let dragging = false, moved = false, lastX = 0, lastY = 0, pinchDist = 0;
+
+      function handleTap(sx, sy) {
+        const wpt = screenToWorld(sx, sy);
+        for (let i = 0; i < world.clients.length; i++) {
+          const c = world.clients[i];
+          if (c.phase === 'servicing' && Math.hypot(c.x - wpt.x, c.y - wpt.y) < 1.9) {
+            c.progress = Math.min(1, c.progress + 0.18);
+            const tip = Math.max(2, Math.floor(getWsPay(c.wsId) * 0.08));
+            addMoney(tip, false);
+            audio.click();
+            spawnFloater(c.x, c.y, 44, '⚡ +' + fmt$(tip), '#38bdf8', 14);
+            spawnParticles(c.x, c.y, 20, '#38bdf8', 5, false);
+            return;
+          }
+        }
+        for (let i = 0; i < WORKSHOPS.length; i++) {
+          const w = WORKSHOPS[i];
+          if (wpt.x >= w.x && wpt.x <= w.x + w.w && wpt.y >= w.y && wpt.y <= w.y + w.d) {
+            openDrawer('ws');
+            return;
+          }
+        }
+      }
+
+      on(canvas, 'mousedown', e => { dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY; });
+      on(window, 'mousemove', e => {
+        if (!dragging) return;
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        if (Math.hypot(dx, dy) > 4) moved = true;
+        cam.x -= dx / cam.zoom; cam.y -= dy / cam.zoom;
+        lastX = e.clientX; lastY = e.clientY;
+      });
+      on(window, 'mouseup', e => {
+        if (dragging && !moved) handleTap(e.clientX, e.clientY);
+        dragging = false;
+      });
+      on(canvas, 'wheel', e => {
+        e.preventDefault();
+        cam.zoom = Math.max(cam.minZ, Math.min(cam.maxZ, cam.zoom * (e.deltaY > 0 ? 0.9 : 1.1)));
+      }, { passive: false });
+
+      on(canvas, 'touchstart', e => {
+        if (e.touches.length === 1) {
+          dragging = true; moved = false;
+          lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          dragging = false;
+          pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        }
+      }, { passive: true });
+
+      on(canvas, 'touchmove', e => {
+        if (e.touches.length === 1 && dragging) {
+          const dx = e.touches[0].clientX - lastX, dy = e.touches[0].clientY - lastY;
+          if (Math.hypot(dx, dy) > 5) moved = true;
+          cam.x -= dx / cam.zoom; cam.y -= dy / cam.zoom;
+          lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          if (pinchDist > 0) cam.zoom = Math.max(cam.minZ, Math.min(cam.maxZ, cam.zoom * (d / pinchDist)));
+          pinchDist = d;
+        }
+      }, { passive: true });
+
+      on(canvas, 'touchend', e => {
+        if (dragging && !moved && e.changedTouches.length) {
+          handleTap(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        }
+        dragging = false; pinchDist = 0;
+      });
+
+      /* ========================================================================
+         14. UI, DRAWER & CONTROLS
+         ======================================================================== */
+      let activeTab = null;
+      let buyMult = 1;
+      let toastTimer = null;
+
+      function showToast(msg) {
+        const el = $('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+
+      function applyLang() {
+        const s = STR[lang];
+        const setTxt = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+        setTxt('btnLang', lang.toUpperCase());
+        setTxt('tabWs', s.ws);
+        setTxt('tabInfra', s.infra);
+        setTxt('tabQuests', s.quests);
+        setTxt('tabFran', s.fran);
+        setTxt('tabGarage', s.garage);
+        setTxt('lblX2', s.x2);
+        setTxt('lblVip', s.vip);
+        setTxt('lblTurbo', s.turbo);
+        if (activeTab) renderDrawer();
+      }
+
+      function openDrawer(tab) {
+        if (activeTab === tab) { closeDrawer(); return; }
+        activeTab = tab;
+        const dr = $('drawer');
+        if (dr) dr.classList.add('open');
+        document.querySelectorAll('.dock-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+        const mg = $('multGroup');
+        if (mg) mg.style.display = tab === 'ws' ? 'flex' : 'none';
+        renderDrawer();
+      }
+
+      function closeDrawer() {
+        activeTab = null;
+        const dr = $('drawer');
+        if (dr) dr.classList.remove('open');
+        document.querySelectorAll('.dock-btn').forEach(b => b.classList.remove('active'));
+      }
+
+      function renderDrawer() {
+        if (!activeTab) return;
+        const s = STR[lang];
+        const body = $('drawerBody');
+        const title = $('drawerTitle');
+        if (!body || !title) return;
+        title.textContent = s[activeTab];
+        let html = '';
+
+        if (activeTab === 'ws') {
+          WORKSHOPS.forEach(w => {
+            const lvl = state.ws[w.id].lvl;
+            let count = 1;
+            if (lvl > 0) {
+              if (buyMult === 10) count = 10;
+              else if (buyMult === 'max') {
+                count = 1;
+                while (count < 50 && getWsCost(w.id, count + 1) <= state.money) count++;
+              }
+            }
+            const cost = getWsCost(w.id, count);
+            const can = state.money >= cost;
+            const sub = lvl === 0 ? s.build : (s.lvl + ' ' + lvl + ' • ' + fmt$(getWsPay(w.id)) + '/авто');
+            const btnLabel = lvl === 0 ? fmt$(cost) : ('+' + count + ' • ' + fmt$(cost));
+            html += `<div class="card">
+              <div class="card-info">
+                <div class="card-ico">${w.ico}</div>
+                <div class="card-text">
+                  <div class="card-name">${lang === 'en' ? w.en : w.ru}</div>
+                  <div class="card-sub">${sub}</div>
+                </div>
+              </div>
+              <button class="buy-btn" data-act="ws" data-id="${w.id}" data-cnt="${count}" ${can ? '' : 'disabled'}>${btnLabel}</button>
+            </div>`;
+          });
+        } else if (activeTab === 'infra') {
+          INFRA_LIST.forEach(inf => {
+            const lvl = state.infra[inf.id];
+            const maxed = lvl >= inf.max;
+            const cost = getInfraCost(inf.id);
+            const can = !maxed && state.money >= cost;
+            html += `<div class="card">
+              <div class="card-info">
+                <div class="card-ico">${inf.ico}</div>
+                <div class="card-text">
+                  <div class="card-name">${lang === 'en' ? inf.en : inf.ru}</div>
+                  <div class="card-sub">${s.lvl} ${lvl} / ${inf.max}</div>
+                </div>
+              </div>
+              <button class="buy-btn" data-act="infra" data-id="${inf.id}" ${can ? '' : 'disabled'}>${maxed ? 'MAX' : fmt$(cost)}</button>
+            </div>`;
+          });
+        } else if (activeTab === 'quests') {
+          QUESTS.forEach(q => {
+            const cur = q.type === 'cars' ? state.carsServiced : (q.type === 'tires' ? (state.ws.tires.lvl > 0 ? 1 : 0) : (state.ws.mechanic.lvl > 0 ? 1 : 0));
+            const done = !!state.questsDone[q.id];
+            const ready = !done && cur >= q.target;
+            html += `<div class="card">
+              <div class="card-info">
+                <div class="card-ico">${done ? '✅' : '🎯'}</div>
+                <div class="card-text">
+                  <div class="card-name">${lang === 'en' ? q.en : q.ru}</div>
+                  <div class="card-sub">${Math.min(cur, q.target)} / ${q.target} • +${fmt$(q.reward)}</div>
+                </div>
+              </div>
+              <button class="buy-btn gold" data-act="quest" data-id="${q.id}" ${ready ? '' : 'disabled'}>${done ? s.done : s.claim}</button>
+            </div>`;
+          });
+        } else if (activeTab === 'fran') {
+          const req = 1000000 * Math.pow(4, state.franchise);
+          const can = state.totalEarned >= req;
+          html += `<div class="card">
+            <div class="card-info">
+              <div class="card-ico">👑</div>
+              <div class="card-text">
+                <div class="card-name">${s.fran} #${state.franchise + 1} (x${getFranMult() * 2})</div>
+                <div class="card-sub">${s.franDesc} (${fmt$(state.totalEarned)} / ${fmt$(req)})</div>
+              </div>
+            </div>
+            <button class="buy-btn gold" data-act="fran" ${can ? '' : 'disabled'}>${s.franBtn}</button>
+          </div>`;
+        } else if (activeTab === 'garage') {
+          CAR_CLASSES.forEach(c => {
+            const has = !!state.garage[c.id];
+            html += `<div class="card">
+              <div class="card-info">
+                <div class="card-ico">${has ? '🚗' : '🔒'}</div>
+                <div class="card-text">
+                  <div class="card-name">${lang === 'en' ? c.en : c.ru}</div>
+                  <div class="card-sub">${has ? (s.open + ' • x' + c.mult) : s.locked}</div>
+                </div>
+              </div>
+            </div>`;
+          });
+        }
+        body.innerHTML = html;
+      }
+
+      on($('drawerBody'), 'click', e => {
+        const btn = e.target.closest('button[data-act]');
+        if (!btn || btn.disabled) return;
+        const act = btn.dataset.act, id = btn.dataset.id;
+        if (act === 'ws') {
+          const cnt = parseInt(btn.dataset.cnt, 10) || 1;
+          const cost = getWsCost(id, cnt);
+          if (state.money >= cost) {
+            state.money -= cost;
+            state.ws[id].lvl += cnt;
+            audio.build();
+            renderDrawer();
+          }
+        } else if (act === 'infra') {
+          const cost = getInfraCost(id);
+          if (state.money >= cost) {
+            state.money -= cost;
+            state.infra[id]++;
+            audio.build();
+            renderDrawer();
+          }
+        } else if (act === 'quest') {
+          const q = QUESTS.find(x => x.id === id);
+          if (q && !state.questsDone[id]) {
+            state.questsDone[id] = true;
+            addMoney(q.reward, true);
+            audio.cash();
+            renderDrawer();
+          }
+        } else if (act === 'fran') {
+          state.franchise++;
+          state.money = 150;
+          state.ws = { wash: { lvl: 1 }, tires: { lvl: 0 }, mechanic: { lvl: 0 }, paint: { lvl: 0 }, dyno: { lvl: 0 }, ev: { lvl: 0 } };
+          state.infra = { parking: 0, ads: 0, speed: 0 };
+          audio.cash();
+          showToast('👑 ' + STR[lang].fran + ' x' + getFranMult() + '!');
+          showVKInterstitial();
+          renderDrawer();
+        }
+      });
+
+      document.querySelectorAll('.dock-btn').forEach(b => on(b, 'click', () => { audio.click(); openDrawer(b.dataset.tab); }));
+      on($('btnCloseDrawer'), 'click', closeDrawer);
+      document.querySelectorAll('.mult-btn').forEach(b => on(b, 'click', () => {
+        buyMult = b.dataset.m === 'max' ? 'max' : parseInt(b.dataset.m, 10);
+        document.querySelectorAll('.mult-btn').forEach(x => x.classList.toggle('active', x === b));
+        renderDrawer();
+      }));
+
+      on($('btnZoomIn'), 'click', () => { cam.zoom = Math.min(cam.maxZ, cam.zoom * 1.18); });
+      on($('btnZoomOut'), 'click', () => { cam.zoom = Math.max(cam.minZ, cam.zoom * 0.85); });
+      on($('btnCamReset'), 'click', resetCamera);
+
+      on($('btnTime'), 'click', () => {
+        world.autoCycle = false;
+        world.timeOfDay = world.timeOfDay < 0.5 ? 0.76 : 0.15;
+        const bt = $('btnTime');
+        if (bt) bt.textContent = world.timeOfDay < 0.5 ? '☀️' : '🌙';
+      });
+      on($('btnSound'), 'click', () => {
+        audio.enabled = !audio.enabled;
+        const bs = $('btnSound');
+        if (bs) bs.textContent = audio.enabled ? '🔊' : '🔇';
+        if (audio.enabled && bgm.enabled) bgm.unlockAndStart();
+      });
+      on($('btnMusic'), 'click', () => {
+        const isOn = bgm.toggle();
+        const bm = $('btnMusic');
+        if (bm) bm.textContent = isOn ? '🎵' : '🔇';
+      });
+      on($('btnLang'), 'click', () => {
+        lang = lang === 'ru' ? 'en' : 'ru';
+        applyLang();
+      });
+
+      // Автоматическая разблокировка фоновой музыки на самом первом жесте игрока
+      ['pointerdown', 'touchstart', 'keydown'].forEach(ev => {
+        window.addEventListener(ev, () => bgm.unlockAndStart(), { capture: true, once: true });
+      });
+
+      on($('btnX2'), 'click', () => {
+        showVKRewarded(() => {
+          state.x2Timer = 45;
+          audio.cash();
+          showToast(STR[lang].x2Toast);
+        });
+      });
+      on($('btnVip'), 'click', () => {
+        if (state.vipCd > 0) return;
+        showVKRewarded(() => {
+          state.vipCd = 20;
+          spawnClient(true);
+          audio.cash();
+          showToast(STR[lang].vipToast);
+        });
+      });
+      on($('btnTurbo'), 'click', () => {
+        if (state.turboCharge < 100) { showToast(STR[lang].turboWait); return; }
+        state.turboCharge = 0;
+        state.turboTimer = 25;
+        audio.cash();
+        showToast(STR[lang].turboToast);
+      });
+
+      function updateHUD() {
+        const setTxt = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+        setTxt('moneyVal', fmt$(state.money));
+        setTxt('moneyInc', '+' + fmt$(getIncomePerSec()) + STR[lang].perSec);
+        setTxt('ratingVal', state.rating.toFixed(1));
+
+        const req = 1000000 * Math.pow(4, state.franchise);
+        const pct = Math.min(100, Math.floor((state.totalEarned / req) * 100));
+        const fb = $('franBar');
+        if (fb) fb.style.width = pct + '%';
+        setTxt('franPct', pct + '%');
+
+        const bx2 = $('btnX2');
+        if (bx2) bx2.classList.toggle('active-boost', state.x2Timer > 0);
+        setTxt('lblX2', state.x2Timer > 0 ? Math.ceil(state.x2Timer) + 's' : STR[lang].x2);
+        setTxt('lblVip', state.vipCd > 0 ? Math.ceil(state.vipCd) + 's' : STR[lang].vip);
+        const tf = $('turboFill');
+        if (tf) tf.style.width = state.turboCharge + '%';
+        const bt = $('btnTurbo');
+        if (bt) bt.classList.toggle('ready', state.turboCharge >= 100);
+
+        const canBuild = WORKSHOPS.filter(w => state.ws[w.id].lvl === 0 && state.money >= w.baseCost).length;
+        const bWs = $('badgeWs');
+        if (bWs) {
+          bWs.textContent = canBuild;
+          bWs.classList.toggle('show', canBuild > 0);
+        }
+
+        const readyQ = QUESTS.filter(q => {
+          if (state.questsDone[q.id]) return false;
+          const cur = q.type === 'cars' ? state.carsServiced : (q.type === 'tires' ? (state.ws.tires.lvl > 0 ? 1 : 0) : (state.ws.mechanic.lvl > 0 ? 1 : 0));
+          return cur >= q.target;
+        }).length;
+        const bQ = $('badgeQuests');
+        if (bQ) {
+          bQ.textContent = readyQ;
+          bQ.classList.toggle('show', readyQ > 0);
+        }
+      }
+
+      /* ========================================================================
+         15. MAIN LOOP & SAFE IMMEDIATE START
+         ======================================================================== */
+      let lastTs = 0, hudT = 0;
+      function loop(ts) {
+        try {
+          const dt = Math.min(0.05, Math.max(0, (ts - (lastTs || ts)) / 1000));
+          lastTs = ts;
+          update(dt);
+          render(ts / 1000);
+          hudT += dt;
+          if (hudT >= 0.25) {
+            hudT = 0;
+            updateHUD();
+            if (activeTab) renderDrawer();
+          }
+        } catch (e) {}
+        requestAnimationFrame(loop);
+      }
+
+      // Немедленная инициализация и отрисовка первого кадра без белого экрана
+      try {
+        loadGame();
+        applyLang();
+        resize();
+        buildGrassPattern();
+        buildAsphaltPattern();
+        resetCamera();
+        updateHUD();
+        render(0);
+        requestAnimationFrame(loop);
+        setInterval(saveGame, 5000);
+        initVK();
+      } catch (e) {
+        console.error('Init error:', e);
+        resize();
+        ctx.fillStyle = '#3b6637';
+        ctx.fillRect(0, 0, W, H);
+      }
+    })();
+  </script>
+</body>
+</html>
